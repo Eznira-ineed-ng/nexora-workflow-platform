@@ -8,6 +8,13 @@
       "when": 1794222980361,
       "tag": "0000_nexora_tenant_operations_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794273594951,
+      "tag": "0001_tighten_nexora_tenant_boundaries",
+      "breakpoints": true
     }
   ]
 }

@@ -44,6 +44,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "approval_history_actor_profile_fk"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "approval_history_approval_id_fkey"
             columns: ["approval_id"]
             isOneToOne: false
@@ -56,6 +63,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "organizations"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "approval_history_tenant_fk"
+            columns: ["approval_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "approvals"
+            referencedColumns: ["id", "organization_id"]
           },
         ]
       }
@@ -101,6 +115,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "approvals_approver_profile_fk"
+            columns: ["approver_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "approvals_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
@@ -113,6 +134,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "projects"
             referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "approvals_requester_profile_fk"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "approvals_task_id_organization_id_fkey"
@@ -333,6 +361,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "project_members_organization_member_fk"
+            columns: ["organization_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "organization_members"
+            referencedColumns: ["organization_id", "user_id"]
+          },
+          {
             foreignKeyName: "project_members_project_id_organization_id_fkey"
             columns: ["project_id", "organization_id"]
             isOneToOne: false
@@ -399,6 +434,13 @@ export type Database = {
             referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "projects_owner_organization_member_fk"
+            columns: ["organization_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "organization_members"
+            referencedColumns: ["organization_id", "user_id"]
+          },
         ]
       }
       task_comments: {
@@ -427,6 +469,13 @@ export type Database = {
           task_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "task_comments_author_profile_fk"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "task_comments_organization_id_fkey"
             columns: ["organization_id"]
@@ -490,6 +539,20 @@ export type Database = {
           {
             foreignKeyName: "tasks_assignee_id_fkey"
             columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_assignee_organization_member_fk"
+            columns: ["organization_id", "assignee_id"]
+            isOneToOne: false
+            referencedRelation: "organization_members"
+            referencedColumns: ["organization_id", "user_id"]
+          },
+          {
+            foreignKeyName: "tasks_creator_profile_fk"
+            columns: ["creator_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -614,7 +677,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_org_colleague: { Args: { _user_id: string }; Returns: boolean }
       is_org_member: { Args: { _organization_id: string }; Returns: boolean }
+      is_org_user_member: {
+        Args: { _organization_id: string; _user_id: string }
+        Returns: boolean
+      }
       remove_organization_member: {
         Args: { _organization_id: string; _user_id: string }
         Returns: boolean
