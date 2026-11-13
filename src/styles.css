@@ -158,9 +158,26 @@
 }
 
 @theme inline {
-  --font-family-sans: var(--font-sans);
-  --font-family-display: var(--font-display);
+  --font-sans: "DM Sans", sans-serif;
+  --font-display: "Manrope", sans-serif;
 }
+
+.font-display { font-family: var(--font-display); }
+.nexora-auth { display: flex; flex-direction: row; }
+.nexora-auth-grid { background-image: linear-gradient(to right, color-mix(in oklab, var(--sidebar-foreground) 25%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in oklab, var(--sidebar-foreground) 25%, transparent) 1px, transparent 1px); background-size: 54px 54px; }
+.nexora-auth-line { box-shadow: 0 0 18px color-mix(in oklab, var(--sidebar-primary) 80%, transparent); }
+.stat-icon.stat-green { color: oklch(0.45 0.11 156); background: oklch(0.92 0.05 151); }
+.stat-icon.stat-blue { color: oklch(0.49 0.1 230); background: oklch(0.93 0.035 225); }
+.stat-icon.stat-gold { color: oklch(0.55 0.11 78); background: oklch(0.94 0.055 82); }
+.stat-icon.stat-red { color: oklch(0.51 0.14 27); background: oklch(0.94 0.045 25); }
+.status-success { color: oklch(0.42 0.11 154); background: oklch(0.93 0.045 152); }
+.status-danger { color: oklch(0.49 0.15 27); background: oklch(0.94 0.045 25); }
+.status-info { color: oklch(0.47 0.11 230); background: oklch(0.94 0.04 225); }
+.status-neutral { color: var(--color-muted-foreground); background: var(--color-muted); }
+.priority-high { color: oklch(0.52 0.14 31); }
+.priority-medium { color: oklch(0.53 0.1 78); }
+.priority-low { color: oklch(0.48 0.11 156); }
+@media (max-width: 1023px) { .nexora-auth { flex-direction: column; } }
 
 .dark {
   --background: oklch(0.17 0.025 160);
