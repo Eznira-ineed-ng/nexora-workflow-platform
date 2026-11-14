@@ -84,6 +84,16 @@ export function NexoraApp({ section }: Props) {
       if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
         setUser(session?.user ?? null);
         setAuthReady(true);
+        if (session?.user && event !== "SIGNED_OUT") {
+          const destination = window.sessionStorage.getItem("nexora-auth-destination");
+          if (destination) {
+            window.sessionStorage.removeItem("nexora-auth-destination");
+            const safeDestination = destination.startsWith("/") && !destination.startsWith("//") && !destination.includes("\\") ? destination : "/";
+            const paths: WorkspacePath[] = ["/", "/projects", "/tasks", "/workflows", "/approvals", "/team", "/activity", "/settings"];
+            const path = paths.find((candidate) => candidate === safeDestination) ?? "/";
+            void navigate({ to: path });
+          }
+        }
       }
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
@@ -259,7 +269,7 @@ export function NexoraApp({ section }: Props) {
         {section === "projects" && <ProjectsTable rows={filteredProjects} filter={projectFilter} setFilter={setProjectFilter} onCreate={() => setProjectOpen(true)} />}
         {section === "tasks" && <TasksTable rows={filteredTasks} projects={data.projects} onCreate={() => setTaskOpen(true)} onStatus={updateTask} />}
         {section === "workflows" && <WorkflowsSection rows={data.workflows} onCreate={() => setWorkflowOpen(true)} />}
-        {section === "approvals" && <ApprovalsSection rows={data.approvals} tasks={data.tasks} onCreate={() => setApprovalOpen(true)} onDecision={decideApproval} currentUserId={user.id} />}
+        {section === "approvals" && <ApprovalsSection rows={data.approvals} tasks={data.tasks} onCreate={() => setApprovalOpen(true)} onDecision={decideApproval} currentUserId={user.id} canManage={workspace.role?.key === "owner" || workspace.role?.key === "admin" || workspace.role?.key === "manager"} />}
         {section === "team" && <TeamSection rows={data.members} role={workspace.role?.key ?? "viewer"} />}
         {section === "activity" && <ActivitySection rows={data.activity} />}
         {section === "settings" && <SettingsSection organization={workspace.organization} displayName={displayName} role={workspace.role?.name ?? "Member"} onSaveOrganization={updateOrganization} onSaveProfile={updateProfile} />}
@@ -315,8 +325,8 @@ function WorkflowStages({ workflowId }: { workflowId: string }) {
   return <ol className="mt-5 flex flex-wrap gap-1.5">{stages.map((stage, index) => <li className="flex items-center gap-1.5" key={stage.id}><span className="flex size-6 items-center justify-center rounded-full border border-border text-[10px] font-semibold text-muted-foreground">{index + 1}</span><span className="text-[11px] font-medium">{stage.name}</span>{index < stages.length - 1 && <span className="mx-0.5 text-muted-foreground">→</span>}</li>)}</ol>;
 }
 
-function ApprovalsSection({ rows, tasks, onCreate, onDecision, currentUserId }: { rows: Tables<"approvals">[]; tasks: Task[]; onCreate: () => void; onDecision: (id: string, status: "Approved" | "Rejected") => void; currentUserId: string }) {
-  return <div className="border border-border bg-card"><div className="border-b border-border px-4 py-4 sm:px-5"><h2 className="font-display text-sm font-bold">Approval requests</h2><p className="mt-1 text-[11px] text-muted-foreground">Review operational requests and record decisions.</p></div>{rows.length ? <div className="divide-y divide-border">{rows.map((row) => <div key={row.id} className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center sm:px-5"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold">{row.task_id ? taskTitle(tasks, row.task_id) : "Project approval"}</p><StatusBadge value={row.status} /></div><p className="mt-1 text-xs text-muted-foreground">{row.request_comment || "No request comment"} · {formatDate(row.created_at.slice(0, 10))}</p></div>{row.status === "Pending" && row.approver_id === currentUserId && <div className="flex gap-2"><Button size="sm" variant="outline" className="h-8" onClick={() => onDecision(row.id, "Rejected")}>Return</Button><Button size="sm" className="h-8" onClick={() => onDecision(row.id, "Approved")}><Check className="size-3.5" /> Approve</Button></div>}</div>)}</div> : <EmptyState title="Nothing waiting for review" description="Submit a task for approval when a decision is needed." action="Request approval" onClick={onCreate} />}</div>;
+function ApprovalsSection({ rows, tasks, onCreate, onDecision, currentUserId, canManage }: { rows: Tables<"approvals">[]; tasks: Task[]; onCreate: () => void; onDecision: (id: string, status: "Approved" | "Rejected") => void; currentUserId: string; canManage: boolean }) {
+  return <div className="border border-border bg-card"><div className="border-b border-border px-4 py-4 sm:px-5"><h2 className="font-display text-sm font-bold">Approval requests</h2><p className="mt-1 text-[11px] text-muted-foreground">Review operational requests and record decisions.</p></div>{rows.length ? <div className="divide-y divide-border">{rows.map((row) => <div key={row.id} className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center sm:px-5"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold">{row.task_id ? taskTitle(tasks, row.task_id) : "Project approval"}</p><StatusBadge value={row.status} /></div><p className="mt-1 text-xs text-muted-foreground">{row.request_comment || "No request comment"} · {formatDate(row.created_at.slice(0, 10))}</p></div>{row.status === "Pending" && (row.approver_id === currentUserId || canManage) && <div className="flex gap-2"><Button size="sm" variant="outline" className="h-8" onClick={() => onDecision(row.id, "Rejected")}>Return</Button><Button size="sm" className="h-8" onClick={() => onDecision(row.id, "Approved")}><Check className="size-3.5" /> Approve</Button></div>}</div>)}</div> : <EmptyState title="Nothing waiting for review" description="Submit a task for approval when a decision is needed." action="Request approval" onClick={onCreate} />}</div>;
 }
 
 function TeamSection({ rows, role }: { rows: WorkspaceData["members"]; role: string }) {
@@ -340,7 +350,7 @@ function ActivityRow({ event }: { event: Tables<"audit_logs"> }) {
   return <div className="flex items-center gap-3 px-4 py-3.5 sm:px-5"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/60 text-primary"><Activity className="size-3.5" /></span><div className="min-w-0 flex-1"><p className="truncate text-xs"><span className="font-medium capitalize">{action}</span>{label && <span className="text-muted-foreground"> · {label}</span>}</p><p className="mt-1 text-[10px] text-muted-foreground">{event.resource_type} · {formatDate(event.created_at.slice(0, 10))}</p></div><span className="hidden text-[10px] text-muted-foreground sm:block">{relativeDate(event.created_at.slice(0, 10))}</span></div>;
 }
 
-function NavItem({ label, to, section, icon: Icon, active, close }: { label: string; to: string; section: WorkspaceSection; icon: typeof LayoutDashboard; active: boolean; close: () => void }) {
+function NavItem({ label, to, section, icon: Icon, active, close }: { label: string; to: WorkspacePath; section: WorkspaceSection; icon: typeof LayoutDashboard; active: boolean; close: () => void }) {
   return <Link to={to} onClick={close} className={`group flex h-10 items-center gap-3 rounded-md px-3 text-[13px] transition-colors ${active ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "text-sidebar-foreground/65 hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"}`}><Icon className={`size-4 shrink-0 ${active ? "text-sidebar-primary" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground"}`} /><span className="flex-1">{label}</span>{section === "approvals" && <span className="flex size-5 items-center justify-center rounded-full bg-sidebar-primary/15 text-[10px] font-semibold text-sidebar-primary">!</span>}</Link>;
 }
 

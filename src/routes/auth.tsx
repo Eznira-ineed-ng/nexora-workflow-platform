@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
+import "@lovable.dev/cloud-auth-js/styles.css";
 
 type AuthSearch = { redirect?: string | undefined };
 
@@ -170,8 +171,8 @@ function AuthPage() {
                   <Button type="button" variant="outline" disabled={busy} onClick={() => void handleSocialSignIn("google")} className="h-11 bg-background font-medium text-foreground shadow-none hover:bg-muted">
                     <GoogleMark /> Continue with Google
                   </Button>
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => void handleSocialSignIn("lovable")} className="h-11 bg-background font-medium text-foreground shadow-none hover:bg-muted">
-                    <span aria-hidden="true" className="flex size-[18px] items-center justify-center rounded-sm bg-foreground text-[11px] font-bold text-background">L</span> Continue with Lovable
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => void handleSocialSignIn("lovable")} className="lovable-auth-button h-11 font-medium shadow-none">
+                    Continue with Lovable
                   </Button>
                 </div>
               )}

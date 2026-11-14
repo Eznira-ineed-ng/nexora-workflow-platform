@@ -32,3 +32,4 @@ use the editor.
 ## Application architecture
 
 - Keep organization-owned records tenant-scoped in the database and use membership-based policies as the authorization boundary.
+- Place authenticated product routes under a pathless route guard so access is verified before private workspace UI mounts.
