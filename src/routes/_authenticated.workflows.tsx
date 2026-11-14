@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { NexoraApp } from "@/components/nexora-app";
 
-export const Route = createFileRoute("/workflows")({
+export const Route = createFileRoute("/_authenticated/workflows")({
   head: () => ({ meta: [
     { title: "Workflows · NEXORA" },
     { name: "description", content: "Configure operational workflows and ordered stages for your organization." },

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { NexoraApp } from "@/components/nexora-app";
 
-export const Route = createFileRoute("/projects")({
+export const Route = createFileRoute("/_authenticated/projects")({
   head: () => ({ meta: [
     { title: "Projects · NEXORA" },
     { name: "description", content: "Track organization projects, ownership, priorities, and delivery dates in NEXORA." },
