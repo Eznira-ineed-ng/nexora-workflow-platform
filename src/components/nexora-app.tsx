@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Activity, ArrowDown, ArrowUpRight, Bell, BriefcaseBusiness, CalendarDays, Check, CheckCheck, ChevronDown, CircleCheck, CircleHelp, ClipboardList, Clock3, Command, FileCheck2, FolderKanban, Gauge, LayoutDashboard, LoaderCircle, LogOut, Menu, MoreHorizontal, Plus, Search, Settings2, ShieldCheck, Sparkles, UsersRound, Workflow, X } from "lucide-react";
+import { Activity, ArrowUpRight, Bell, CalendarDays, Check, ChevronDown, CircleHelp, ClipboardList, Clock3, FileCheck2, FolderKanban, Gauge, LayoutDashboard, LoaderCircle, LogOut, Menu, Plus, Search, Settings2, ShieldCheck, UsersRound, Workflow, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { OrganizationWorkspace, Project, Task } from "@/lib/organization";
 import type { User } from "@supabase/supabase-js";
@@ -18,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 
 export type WorkspaceSection = "dashboard" | "projects" | "tasks" | "workflows" | "approvals" | "team" | "activity" | "settings";
+type WorkspacePath = "/" | "/projects" | "/tasks" | "/workflows" | "/approvals" | "/team" | "/activity" | "/settings";
 
 type WorkspaceData = {
   projects: Project[];
@@ -30,7 +31,7 @@ type WorkspaceData = {
 
 type Props = { section: WorkspaceSection };
 
-const navigation: Array<{ label: string; to: string; section: WorkspaceSection; icon: typeof LayoutDashboard }> = [
+const navigation: Array<{ label: string; to: WorkspacePath; section: WorkspaceSection; icon: typeof LayoutDashboard }> = [
   { label: "Overview", to: "/", section: "dashboard", icon: LayoutDashboard },
   { label: "Projects", to: "/projects", section: "projects", icon: FolderKanban },
   { label: "Tasks", to: "/tasks", section: "tasks", icon: ClipboardList },
@@ -59,6 +60,9 @@ export function NexoraApp({ section }: Props) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [workspace, setWorkspace] = useState<OrganizationWorkspace | null>(null);
+  const [organizations, setOrganizations] = useState<OrganizationWorkspace[]>([]);
+  const [profileName, setProfileName] = useState("");
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const [data, setData] = useState<WorkspaceData>(emptyWorkspace);
   const [dataBusy, setDataBusy] = useState(false);
@@ -91,12 +95,17 @@ export function NexoraApp({ section }: Props) {
       if (!user) { setWorkspace(null); setWorkspaceReady(true); return; }
       setWorkspaceReady(false);
       const { data: records, error } = await supabase.from("organization_members").select("*, organization:organizations(*), role:organization_roles(*)").eq("user_id", user.id).order("joined_at", { ascending: true });
+      const { data: profile } = await supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle();
       if (!active) return;
+      setProfileName(profile?.display_name || String(user.user_metadata["display_name"] ?? user.email?.split("@")[0] ?? "NEXORA user"));
       if (error) { toast.error("Could not load your organization. Please try again."); setWorkspace(null); }
-      const first = records?.[0];
-      const organization = first?.organization as OrganizationWorkspace["organization"] | null | undefined;
-      const role = first?.role as OrganizationWorkspace["role"];
-      setWorkspace(first && organization ? { organization, member: first, role } : null);
+      const available = (records ?? []).flatMap((record) => {
+        const organization = record.organization as OrganizationWorkspace["organization"] | null;
+        if (!organization) return [];
+        return [{ organization, member: record, role: record.role as OrganizationWorkspace["role"] }];
+      });
+      setOrganizations(available);
+      setWorkspace(available[0] ?? null);
       setWorkspaceReady(true);
     }
     void loadWorkspace();
@@ -147,7 +156,9 @@ export function NexoraApp({ section }: Props) {
     const { data: memberships, error: reloadError } = await supabase.from("organization_members").select("*, organization:organizations(*), role:organization_roles(*)").eq("organization_id", id).eq("user_id", user?.id ?? "").limit(1);
     if (reloadError || !memberships?.[0]) { toast.error("Workspace created, but it could not be opened yet."); return; }
     const record = memberships[0];
-    setWorkspace({ organization: record.organization as OrganizationWorkspace["organization"], member: record, role: record.role as OrganizationWorkspace["role"] });
+    const created = { organization: record.organization as OrganizationWorkspace["organization"], member: record, role: record.role as OrganizationWorkspace["role"] };
+    setOrganizations((current) => [...current, created]);
+    setWorkspace(created);
     setCreateOrganizationOpen(false);
     toast.success("Your organization workspace is ready.");
   }
@@ -202,7 +213,7 @@ export function NexoraApp({ section }: Props) {
   async function updateProfile(displayName: string) {
     if (!user) return;
     const { error } = await supabase.from("profiles").upsert({ id: user.id, display_name: displayName.trim() }, { onConflict: "id" });
-    if (error) toast.error(error.message); else { toast.success("Profile saved."); await refresh(); }
+    if (error) toast.error(error.message); else { setProfileName(displayName.trim()); toast.success("Profile saved."); await refresh(); }
   }
 
   async function signOut() {
@@ -222,12 +233,12 @@ export function NexoraApp({ section }: Props) {
   const openTasks = data.tasks.filter((task) => task.status !== "Completed");
   const pendingApprovals = data.approvals.filter((approval) => approval.status === "Pending");
   const activeProjects = data.projects.filter((project) => project.status === "Active");
-  const displayName = user.user_metadata?.display_name || user.email?.split("@")[0] || "NEXORA user";
+  const displayName = profileName || String(user.user_metadata["display_name"] ?? user.email?.split("@")[0] ?? "NEXORA user");
 
   return <div className="min-h-screen bg-background text-foreground">
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] flex-col bg-sidebar text-sidebar-foreground lg:flex">
       <div className="flex h-[76px] items-center gap-3 border-b border-sidebar-border px-6"><BrandSymbol /><span className="font-display text-lg font-bold tracking-wide">NEXORA</span><span className="ml-auto rounded-sm border border-sidebar-border px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-sidebar-foreground/55">BETA</span></div>
-      <div className="border-b border-sidebar-border px-4 py-4"><button type="button" className="flex w-full items-center gap-3 rounded-md border border-sidebar-border bg-sidebar-accent px-3 py-2.5 text-left transition-colors hover:bg-sidebar-accent/80"><span className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-sidebar-primary/15 text-sm font-semibold text-sidebar-primary">{initial(workspace.organization.name)}</span><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold">{workspace.organization.name}</span><span className="mt-0.5 block text-[11px] capitalize text-sidebar-foreground/55">{workspace.role?.name ?? "Member"} workspace</span></span><ChevronDown className="size-4 text-sidebar-foreground/50" /></button></div>
+      <div className="relative border-b border-sidebar-border px-4 py-4"><button type="button" aria-expanded={switcherOpen} onClick={() => organizations.length > 1 && setSwitcherOpen((open) => !open)} className={`flex w-full items-center gap-3 rounded-md border border-sidebar-border bg-sidebar-accent px-3 py-2.5 text-left transition-colors ${organizations.length > 1 ? "hover:bg-sidebar-accent/80" : "cursor-default"}`}><span className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-sidebar-primary/15 text-sm font-semibold text-sidebar-primary">{initial(workspace.organization.name)}</span><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold">{workspace.organization.name}</span><span className="mt-0.5 block text-[11px] capitalize text-sidebar-foreground/55">{workspace.role?.name ?? "Member"} workspace</span></span>{organizations.length > 1 && <ChevronDown className="size-4 text-sidebar-foreground/50" />}</button>{switcherOpen && organizations.length > 1 && <div className="absolute left-4 right-4 top-[calc(100%-8px)] z-40 border border-sidebar-border bg-sidebar p-1 shadow-lg">{organizations.map((item) => <button key={item.organization.id} type="button" onClick={() => { setWorkspace(item); setSwitcherOpen(false); }} className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-xs hover:bg-sidebar-accent"><span className="flex size-6 items-center justify-center rounded-sm bg-sidebar-primary/15 text-sidebar-primary">{initial(item.organization.name)}</span><span className="min-w-0 flex-1 truncate">{item.organization.name}</span>{item.organization.id === workspace.organization.id && <Check className="size-3.5 text-sidebar-primary" />}</button>)}</div>}</div>
       <div className="px-4 pt-6"><p className="mb-3 px-2 text-[10px] font-semibold uppercase text-sidebar-foreground/45">Workspace</p><nav className="space-y-1">{navigation.slice(0, 6).map((item) => <NavItem key={item.section} {...item} active={section === item.section} close={() => setMobileNav(false)} />)}</nav><p className="mb-3 mt-7 px-2 text-[10px] font-semibold uppercase text-sidebar-foreground/45">Manage</p><nav className="space-y-1">{navigation.slice(6).map((item) => <NavItem key={item.section} {...item} active={section === item.section} close={() => setMobileNav(false)} />)}</nav></div>
       <div className="mt-auto px-4 pb-4"><div className="mb-4 border-t border-sidebar-border" /><div className="flex items-center gap-3 px-2"><Avatar className="size-8 rounded-sm"><AvatarFallback className="rounded-sm bg-sidebar-accent text-xs text-sidebar-foreground">{initial(displayName)}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{displayName}</p><p className="truncate text-[10px] text-sidebar-foreground/50">{user.email}</p></div><button title="Sign out" aria-label="Sign out" onClick={() => void signOut()} className="flex size-8 items-center justify-center rounded-md text-sidebar-foreground/55 hover:bg-sidebar-accent hover:text-sidebar-foreground"><LogOut className="size-4" /></button></div></div>
     </aside>
@@ -237,7 +248,7 @@ export function NexoraApp({ section }: Props) {
     <div className="lg:pl-[252px]">
       <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur sm:px-8">
         <div className="flex items-center gap-3"><Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Menu className="size-5" /></Button><div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex"><span>Workspace</span><span className="text-border">/</span><span className="font-medium text-foreground">{page.title}</span></div><div className="sm:hidden font-display text-base font-bold">{page.title}</div></div>
-        <div className="flex items-center gap-2 sm:gap-3"><div className="relative hidden w-[220px] md:block"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="h-9 border-0 bg-muted pl-9 pr-12 text-xs shadow-none" placeholder="Search workspace" value={search} onChange={(event) => setSearch(event.target.value)} /><span className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border px-1 py-0.5 text-[9px] text-muted-foreground">⌘ K</span></div><Button variant="ghost" size="icon" className="relative" aria-label="Notifications"><Bell className="size-4" />{pendingApprovals.length > 0 && <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-destructive" />}</Button><div className="hidden h-7 w-px bg-border sm:block" /><Avatar className="size-8 rounded-sm"><AvatarFallback className="rounded-sm bg-accent text-xs font-semibold text-accent-foreground">{initial(displayName)}</AvatarFallback></Avatar></div>
+        <div className="flex items-center gap-2 sm:gap-3"><div className="relative hidden w-[220px] md:block"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="h-9 border-0 bg-muted pl-9 pr-12 text-xs shadow-none" placeholder="Search workspace" value={search} onChange={(event) => setSearch(event.target.value)} /><span className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border px-1 py-0.5 text-[9px] text-muted-foreground">⌘ K</span></div><Link to="/approvals" aria-label="View approval requests" className="relative flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Bell className="size-4" />{pendingApprovals.length > 0 && <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-destructive" />}</Link><div className="hidden h-7 w-px bg-border sm:block" /><Avatar className="size-8 rounded-sm"><AvatarFallback className="rounded-sm bg-accent text-xs font-semibold text-accent-foreground">{initial(displayName)}</AvatarFallback></Avatar></div>
       </header>
 
       <main className="mx-auto max-w-[1450px] px-4 py-7 sm:px-8 sm:py-9">
@@ -309,7 +320,7 @@ function ApprovalsSection({ rows, tasks, onCreate, onDecision, currentUserId }: 
 }
 
 function TeamSection({ rows, role }: { rows: WorkspaceData["members"]; role: string }) {
-  return <div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3 border border-border bg-card p-4 sm:p-5"><div><h2 className="font-display text-sm font-bold">Organization members</h2><p className="mt-1 text-xs text-muted-foreground">{rows.length} people · Your role: <span className="font-medium capitalize text-foreground">{role}</span></p></div><Button variant="outline" size="sm" onClick={() => toast.info("Member invites are being prepared for a later release.")}>Invite member <Plus className="size-4" /></Button></div><div className="border border-border bg-card">{rows.length ? <Table><TableHeader><TableRow><TableHead>Person</TableHead><TableHead>Role</TableHead><TableHead>Joined</TableHead></TableRow></TableHeader><TableBody>{rows.map((member) => <TableRow key={member.user_id}><TableCell><div className="flex items-center gap-3"><Avatar className="size-8 rounded-sm"><AvatarFallback className="rounded-sm bg-accent text-xs font-semibold text-accent-foreground">{initial(member.profile?.display_name ?? "TM")}</AvatarFallback></Avatar><span className="font-medium">{member.profile?.display_name || "NEXORA member"}</span></div></TableCell><TableCell><Badge variant="outline" className="capitalize">{member.role?.name ?? "Member"}</Badge></TableCell><TableCell className="text-muted-foreground">{formatDate(member.joined_at.slice(0, 10))}</TableCell></TableRow>)}</TableBody></Table> : <EmptyState title="No team members yet" description="Members will appear here when they join this organization." />}</div><p className="text-xs text-muted-foreground">Role changes and removal are restricted to organization owners and admins.</p></div>;
+  return <div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3 border border-border bg-card p-4 sm:p-5"><div><h2 className="font-display text-sm font-bold">Organization members</h2><p className="mt-1 text-xs text-muted-foreground">{rows.length} people · Your role: <span className="font-medium capitalize text-foreground">{role}</span></p></div></div><div className="border border-border bg-card">{rows.length ? <Table><TableHeader><TableRow><TableHead>Person</TableHead><TableHead>Role</TableHead><TableHead>Joined</TableHead></TableRow></TableHeader><TableBody>{rows.map((member) => <TableRow key={member.user_id}><TableCell><div className="flex items-center gap-3"><Avatar className="size-8 rounded-sm"><AvatarFallback className="rounded-sm bg-accent text-xs font-semibold text-accent-foreground">{initial(member.profile?.display_name ?? "TM")}</AvatarFallback></Avatar><span className="font-medium">{member.profile?.display_name || "NEXORA member"}</span></div></TableCell><TableCell><Badge variant="outline" className="capitalize">{member.role?.name ?? "Member"}</Badge></TableCell><TableCell className="text-muted-foreground">{formatDate(member.joined_at.slice(0, 10))}</TableCell></TableRow>)}</TableBody></Table> : <EmptyState title="No team members yet" description="Members will appear here when they join this organization." />}</div><p className="text-xs text-muted-foreground">Role changes and removal are restricted to organization owners and admins.</p></div>;
 }
 
 function ActivitySection({ rows }: { rows: Tables<"audit_logs">[] }) {
@@ -325,12 +336,12 @@ function SettingsSection({ organization, displayName, role, onSaveOrganization, 
 
 function ActivityRow({ event }: { event: Tables<"audit_logs"> }) {
   const action = event.action.replaceAll(".", " ").replaceAll("_", " ");
-  const label = typeof event.details === "object" && event.details !== null && "name" in event.details && typeof event.details.name === "string" ? event.details.name : null;
+  const label = typeof event.details === "object" && event.details !== null && "name" in event.details && typeof event.details["name"] === "string" ? event.details["name"] : null;
   return <div className="flex items-center gap-3 px-4 py-3.5 sm:px-5"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/60 text-primary"><Activity className="size-3.5" /></span><div className="min-w-0 flex-1"><p className="truncate text-xs"><span className="font-medium capitalize">{action}</span>{label && <span className="text-muted-foreground"> · {label}</span>}</p><p className="mt-1 text-[10px] text-muted-foreground">{event.resource_type} · {formatDate(event.created_at.slice(0, 10))}</p></div><span className="hidden text-[10px] text-muted-foreground sm:block">{relativeDate(event.created_at.slice(0, 10))}</span></div>;
 }
 
 function NavItem({ label, to, section, icon: Icon, active, close }: { label: string; to: string; section: WorkspaceSection; icon: typeof LayoutDashboard; active: boolean; close: () => void }) {
-  return <Link to={to as "/"} onClick={close} className={`group flex h-10 items-center gap-3 rounded-md px-3 text-[13px] transition-colors ${active ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "text-sidebar-foreground/65 hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"}`}><Icon className={`size-4 shrink-0 ${active ? "text-sidebar-primary" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground"}`} /><span className="flex-1">{label}</span>{section === "approvals" && <span className="flex size-5 items-center justify-center rounded-full bg-sidebar-primary/15 text-[10px] font-semibold text-sidebar-primary">!</span>}</Link>;
+  return <Link to={to} onClick={close} className={`group flex h-10 items-center gap-3 rounded-md px-3 text-[13px] transition-colors ${active ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "text-sidebar-foreground/65 hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"}`}><Icon className={`size-4 shrink-0 ${active ? "text-sidebar-primary" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground"}`} /><span className="flex-1">{label}</span>{section === "approvals" && <span className="flex size-5 items-center justify-center rounded-full bg-sidebar-primary/15 text-[10px] font-semibold text-sidebar-primary">!</span>}</Link>;
 }
 
 function OrganizationDialog({ open, onOpenChange, onSubmit }: { open: boolean; onOpenChange: (open: boolean) => void; onSubmit: (name: string) => Promise<void> }) {
