@@ -8,12 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
+import "@lovable.dev/cloud-auth-js/styles.css";
 
-type AuthSearch = { redirect?: string };
+type AuthSearch = { redirect?: string | undefined };
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>): AuthSearch => ({
-    redirect: typeof search.redirect === "string" ? search.redirect : undefined,
+    redirect: typeof search["redirect"] === "string" ? search["redirect"] : undefined,
   }),
   head: () => ({
     meta: [
@@ -38,7 +39,20 @@ function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmationSent, setConfirmationSent] = useState(false);
-  const safeDestination = redirect?.startsWith("/") && !redirect.startsWith("//") ? redirect : "/";
+  const safeDestination = redirect?.startsWith("/") && !redirect.startsWith("//") && !redirect.includes("\\") ? redirect : "/";
+
+  async function continueToDestination() {
+    switch (safeDestination) {
+      case "/projects": await navigate({ to: "/projects" }); break;
+      case "/tasks": await navigate({ to: "/tasks" }); break;
+      case "/workflows": await navigate({ to: "/workflows" }); break;
+      case "/approvals": await navigate({ to: "/approvals" }); break;
+      case "/team": await navigate({ to: "/team" }); break;
+      case "/activity": await navigate({ to: "/activity" }); break;
+      case "/settings": await navigate({ to: "/settings" }); break;
+      default: await navigate({ to: "/" });
+    }
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,7 +72,7 @@ function AuthPage() {
           setConfirmationSent(true);
           return;
         }
-        await navigate({ to: safeDestination as "/" });
+        await continueToDestination();
         return;
       }
       if (mode === "forgot") {
@@ -72,7 +86,7 @@ function AuthPage() {
       }
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
-      await navigate({ to: safeDestination as "/" });
+      await continueToDestination();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "We couldn't complete that request.");
     } finally {
@@ -83,10 +97,15 @@ function AuthPage() {
   async function handleSocialSignIn(provider: "google" | "lovable") {
     setBusy(true);
     try {
+      window.sessionStorage.setItem("nexora-auth-destination", safeDestination);
       const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: window.location.origin });
-      if (result.error) throw result.error;
-      if (!result.redirected) await navigate({ to: safeDestination as "/" });
+      if (result.error) {
+        window.sessionStorage.removeItem("nexora-auth-destination");
+        throw result.error;
+      }
+      if (!result.redirected) await continueToDestination();
     } catch (error) {
+      window.sessionStorage.removeItem("nexora-auth-destination");
       toast.error(error instanceof Error ? error.message : "Sign-in is unavailable right now.");
       setBusy(false);
     }
@@ -152,8 +171,8 @@ function AuthPage() {
                   <Button type="button" variant="outline" disabled={busy} onClick={() => void handleSocialSignIn("google")} className="h-11 bg-background font-medium text-foreground shadow-none hover:bg-muted">
                     <GoogleMark /> Continue with Google
                   </Button>
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => void handleSocialSignIn("lovable")} className="h-11 bg-background font-medium text-foreground shadow-none hover:bg-muted">
-                    <span aria-hidden="true" className="flex size-[18px] items-center justify-center rounded-sm bg-foreground text-[11px] font-bold text-background">L</span> Continue with Lovable
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => void handleSocialSignIn("lovable")} className="lovable-auth-button h-11 font-medium shadow-none">
+                    Continue with Lovable
                   </Button>
                 </div>
               )}
