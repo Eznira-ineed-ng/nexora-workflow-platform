@@ -5,7 +5,13 @@ export const Route = createFileRoute("/")({
   ssr: false,
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
-    if (data.user) throw redirect({ to: "/dashboard" });
+    if (data.user) {
+      const requested = window.sessionStorage.getItem("nexora-auth-destination");
+      window.sessionStorage.removeItem("nexora-auth-destination");
+      const destinations = ["/dashboard", "/projects", "/tasks", "/workflows", "/approvals", "/team", "/activity", "/settings"] as const;
+      const path = requested && destinations.includes(requested as (typeof destinations)[number]) ? requested as (typeof destinations)[number] : "/dashboard";
+      throw redirect({ to: path });
+    }
     throw redirect({ to: "/auth" });
   },
   head: () => ({
