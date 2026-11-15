@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 
 export type WorkspaceSection = "dashboard" | "projects" | "tasks" | "workflows" | "approvals" | "team" | "activity" | "settings";
-type WorkspacePath = "/" | "/projects" | "/tasks" | "/workflows" | "/approvals" | "/team" | "/activity" | "/settings";
+type WorkspacePath = "/dashboard" | "/projects" | "/tasks" | "/workflows" | "/approvals" | "/team" | "/activity" | "/settings";
 
 type WorkspaceData = {
   projects: Project[];
@@ -32,7 +32,7 @@ type WorkspaceData = {
 type Props = { section: WorkspaceSection };
 
 const navigation: Array<{ label: string; to: WorkspacePath; section: WorkspaceSection; icon: typeof LayoutDashboard }> = [
-  { label: "Overview", to: "/", section: "dashboard", icon: LayoutDashboard },
+  { label: "Overview", to: "/dashboard", section: "dashboard", icon: LayoutDashboard },
   { label: "Projects", to: "/projects", section: "projects", icon: FolderKanban },
   { label: "Tasks", to: "/tasks", section: "tasks", icon: ClipboardList },
   { label: "Workflows", to: "/workflows", section: "workflows", icon: Workflow },
@@ -89,8 +89,8 @@ export function NexoraApp({ section }: Props) {
           if (destination) {
             window.sessionStorage.removeItem("nexora-auth-destination");
             const safeDestination = destination.startsWith("/") && !destination.startsWith("//") && !destination.includes("\\") ? destination : "/";
-            const paths: WorkspacePath[] = ["/", "/projects", "/tasks", "/workflows", "/approvals", "/team", "/activity", "/settings"];
-            const path = paths.find((candidate) => candidate === safeDestination) ?? "/";
+            const paths: WorkspacePath[] = ["/dashboard", "/projects", "/tasks", "/workflows", "/approvals", "/team", "/activity", "/settings"];
+            const path = paths.find((candidate) => candidate === safeDestination) ?? "/dashboard";
             void navigate({ to: path });
           }
         }

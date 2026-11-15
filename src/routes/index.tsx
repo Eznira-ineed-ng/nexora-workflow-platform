@@ -1,7 +1,13 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { NexoraApp } from "@/components/nexora-app";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/")({
+  ssr: false,
+  beforeLoad: async () => {
+    const { data } = await supabase.auth.getUser();
+    if (data.user) throw redirect({ to: "/dashboard" });
+    throw redirect({ to: "/auth" });
+  },
   head: () => ({
     meta: [
       { title: "Operations overview · NEXORA" },
@@ -12,5 +18,5 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: () => <NexoraApp section="dashboard" />,
+  component: () => null,
 });
