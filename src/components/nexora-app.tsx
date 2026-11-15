@@ -84,6 +84,12 @@ export function NexoraApp({ section }: Props) {
       if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
         setUser(session?.user ?? null);
         setAuthReady(true);
+        if (event === "SIGNED_OUT") {
+          setWorkspace(null);
+          setOrganizations([]);
+          setData(emptyWorkspace);
+          void navigate({ to: "/auth" });
+        }
         if (session?.user && event !== "SIGNED_OUT") {
           const destination = window.sessionStorage.getItem("nexora-auth-destination");
           if (destination) {
