@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Activity, ArrowUpRight, Bell, CalendarDays, Check, ChevronDown, CircleHelp, ClipboardList, Clock3, FileCheck2, FolderKanban, Gauge, LayoutDashboard, LoaderCircle, LogOut, Menu, Plus, Search, Settings2, ShieldCheck, UsersRound, Workflow, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { OrganizationWorkspace, Project, Task } from "@/lib/organization";
+import { canCreateProjects, canManageWorkflows } from "@/lib/permissions";
 import type { User } from "@supabase/supabase-js";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -18,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 
 export type WorkspaceSection = "dashboard" | "projects" | "tasks" | "workflows" | "approvals" | "team" | "activity" | "settings";
-type WorkspacePath = "/" | "/projects" | "/tasks" | "/workflows" | "/approvals" | "/team" | "/activity" | "/settings";
+type WorkspacePath = "/dashboard" | "/projects" | "/tasks" | "/workflows" | "/approvals" | "/team" | "/activity" | "/settings";
 
 type WorkspaceData = {
   projects: Project[];
@@ -32,7 +33,7 @@ type WorkspaceData = {
 type Props = { section: WorkspaceSection };
 
 const navigation: Array<{ label: string; to: WorkspacePath; section: WorkspaceSection; icon: typeof LayoutDashboard }> = [
-  { label: "Overview", to: "/", section: "dashboard", icon: LayoutDashboard },
+  { label: "Overview", to: "/dashboard", section: "dashboard", icon: LayoutDashboard },
   { label: "Projects", to: "/projects", section: "projects", icon: FolderKanban },
   { label: "Tasks", to: "/tasks", section: "tasks", icon: ClipboardList },
   { label: "Workflows", to: "/workflows", section: "workflows", icon: Workflow },
@@ -84,13 +85,19 @@ export function NexoraApp({ section }: Props) {
       if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
         setUser(session?.user ?? null);
         setAuthReady(true);
+        if (event === "SIGNED_OUT") {
+          setWorkspace(null);
+          setOrganizations([]);
+          setData(emptyWorkspace);
+          void navigate({ to: "/auth" });
+        }
         if (session?.user && event !== "SIGNED_OUT") {
           const destination = window.sessionStorage.getItem("nexora-auth-destination");
           if (destination) {
             window.sessionStorage.removeItem("nexora-auth-destination");
             const safeDestination = destination.startsWith("/") && !destination.startsWith("//") && !destination.includes("\\") ? destination : "/";
-            const paths: WorkspacePath[] = ["/", "/projects", "/tasks", "/workflows", "/approvals", "/team", "/activity", "/settings"];
-            const path = paths.find((candidate) => candidate === safeDestination) ?? "/";
+            const paths: WorkspacePath[] = ["/dashboard", "/projects", "/tasks", "/workflows", "/approvals", "/team", "/activity", "/settings"];
+            const path = paths.find((candidate) => candidate === safeDestination) ?? "/dashboard";
             void navigate({ to: path });
           }
         }
@@ -236,7 +243,7 @@ export function NexoraApp({ section }: Props) {
 
   if (!authReady || (user && !workspaceReady)) return <LoadingScreen />;
   if (!user) return <SignedOut onSignIn={() => void navigate({ to: "/auth" })} />;
-  if (!workspace) return <Onboarding name={user.user_metadata?.display_name ?? user.email?.split("@")[0] ?? "there"} onCreate={() => setCreateOrganizationOpen(true)} onSignOut={() => void signOut()} />;
+  if (!workspace) return <Onboarding name={String(user.user_metadata["display_name"] ?? user.email?.split("@")[0] ?? "there")} onCreate={() => setCreateOrganizationOpen(true)} onSignOut={() => void signOut()} />;
 
   const page = sectionTitles[section];
   const overdue = data.tasks.filter((task) => task.due_date && task.due_date < today() && task.status !== "Completed");
@@ -262,17 +269,17 @@ export function NexoraApp({ section }: Props) {
       </header>
 
       <main className="mx-auto max-w-[1450px] px-4 py-7 sm:px-8 sm:py-9">
-        <div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="mb-2 text-[10px] font-bold uppercase text-primary">{page.eyebrow}</p><h1 className="font-display text-[26px] font-bold leading-tight sm:text-[32px]">{section === "dashboard" ? `Good ${greeting()}, ${firstName(displayName)}.` : page.title}</h1><p className="mt-2 text-sm text-muted-foreground">{section === "dashboard" ? "Here’s what’s moving across your workspace." : descriptionFor(section)}</p></div><div className="flex gap-2"><Button variant="outline" className="hidden h-9 sm:flex" onClick={() => void refresh()} disabled={dataBusy}><ArrowUpRight className="size-4" /> Refresh</Button>{(section === "dashboard" || section === "projects") && <Button size="sm" className="h-9" onClick={() => setProjectOpen(true)}><Plus className="size-4" /> New project</Button>}{section === "tasks" && <Button size="sm" className="h-9" onClick={() => setTaskOpen(true)}><Plus className="size-4" /> New task</Button>}{section === "workflows" && <Button size="sm" className="h-9" onClick={() => setWorkflowOpen(true)}><Plus className="size-4" /> New workflow</Button>}{section === "approvals" && <Button size="sm" className="h-9" onClick={() => setApprovalOpen(true)}><Plus className="size-4" /> Request approval</Button>}</div></div>
+        <div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="mb-2 text-[10px] font-bold uppercase text-primary">{page.eyebrow}</p><h1 className="font-display text-[26px] font-bold leading-tight sm:text-[32px]">{section === "dashboard" ? `Good ${greeting()}, ${firstName(displayName)}.` : page.title}</h1><p className="mt-2 text-sm text-muted-foreground">{section === "dashboard" ? "Here’s what’s moving across your workspace." : descriptionFor(section)}</p></div><div className="flex gap-2"><Button variant="outline" className="hidden h-9 sm:flex" onClick={() => void refresh()} disabled={dataBusy}><ArrowUpRight className="size-4" /> Refresh</Button>{(section === "dashboard" || section === "projects") && canCreateProjects(workspace.role?.key ?? "viewer") && <Button size="sm" className="h-9" onClick={() => setProjectOpen(true)}><Plus className="size-4" /> New project</Button>}{section === "tasks" && canCreateProjects(workspace.role?.key ?? "viewer") && <Button size="sm" className="h-9" onClick={() => setTaskOpen(true)}><Plus className="size-4" /> New task</Button>}{section === "workflows" && canManageWorkflows(workspace.role?.key ?? "viewer") && <Button size="sm" className="h-9" onClick={() => setWorkflowOpen(true)}><Plus className="size-4" /> New workflow</Button>}{section === "approvals" && canCreateProjects(workspace.role?.key ?? "viewer") && <Button size="sm" className="h-9" onClick={() => setApprovalOpen(true)}><Plus className="size-4" /> Request approval</Button>}</div></div>
 
         {dataBusy && <div className="mb-4 flex items-center gap-2 text-xs text-muted-foreground"><LoaderCircle className="size-3 animate-spin" /> Syncing workspace data</div>}
-        {section === "dashboard" && <Dashboard data={data} projects={filteredProjects} overdue={overdue} openTasks={openTasks} pending={pendingApprovals} onProject={() => setProjectOpen(true)} onTask={() => setTaskOpen(true)} onApproval={() => setApprovalOpen(true)} />}
+        {section === "dashboard" && <Dashboard data={data} projects={filteredProjects} overdue={overdue} openTasks={openTasks} pending={pendingApprovals} canCreate={canCreateProjects(workspace.role?.key ?? "viewer")} onProject={() => setProjectOpen(true)} onTask={() => setTaskOpen(true)} onApproval={() => setApprovalOpen(true)} />}
         {section === "projects" && <ProjectsTable rows={filteredProjects} filter={projectFilter} setFilter={setProjectFilter} onCreate={() => setProjectOpen(true)} />}
         {section === "tasks" && <TasksTable rows={filteredTasks} projects={data.projects} onCreate={() => setTaskOpen(true)} onStatus={updateTask} />}
         {section === "workflows" && <WorkflowsSection rows={data.workflows} onCreate={() => setWorkflowOpen(true)} />}
         {section === "approvals" && <ApprovalsSection rows={data.approvals} tasks={data.tasks} onCreate={() => setApprovalOpen(true)} onDecision={decideApproval} currentUserId={user.id} canManage={workspace.role?.key === "owner" || workspace.role?.key === "admin" || workspace.role?.key === "manager"} />}
         {section === "team" && <TeamSection rows={data.members} role={workspace.role?.key ?? "viewer"} />}
         {section === "activity" && <ActivitySection rows={data.activity} />}
-        {section === "settings" && <SettingsSection organization={workspace.organization} displayName={displayName} role={workspace.role?.name ?? "Member"} onSaveOrganization={updateOrganization} onSaveProfile={updateProfile} />}
+        {section === "settings" && <SettingsSection organization={workspace.organization} displayName={displayName} role={workspace.role?.name ?? "Member"} canManageOrganization={workspace.role?.key === "owner" || workspace.role?.key === "admin"} onSaveOrganization={updateOrganization} onSaveProfile={updateProfile} />}
       </main>
       <footer className="flex items-center justify-between border-t border-border px-4 py-4 text-[11px] text-muted-foreground sm:px-8"><span className="flex items-center gap-2"><span className="size-1.5 rounded-full bg-primary" /> All systems operational</span><span className="hidden sm:block">NEXORA · {workspace.organization.name}</span><span className="flex items-center gap-1"><ShieldCheck className="size-3.5" /> Secure workspace</span></footer>
     </div>
@@ -337,11 +344,11 @@ function ActivitySection({ rows }: { rows: Tables<"audit_logs">[] }) {
   return <div className="border border-border bg-card"><div className="border-b border-border px-4 py-4 sm:px-5"><h2 className="font-display text-sm font-bold">Organization activity</h2><p className="mt-1 text-[11px] text-muted-foreground">A record of important workspace changes</p></div>{rows.length ? <div className="divide-y divide-border">{rows.map((event) => <ActivityRow event={event} key={event.id} />)}</div> : <EmptyState title="No activity recorded yet" description="Project and task changes will appear here automatically." />}</div>;
 }
 
-function SettingsSection({ organization, displayName, role, onSaveOrganization, onSaveProfile }: { organization: OrganizationWorkspace["organization"]; displayName: string; role: string; onSaveOrganization: (name: string) => Promise<void>; onSaveProfile: (name: string) => Promise<void> }) {
+function SettingsSection({ organization, displayName, role, canManageOrganization, onSaveOrganization, onSaveProfile }: { organization: OrganizationWorkspace["organization"]; displayName: string; role: string; canManageOrganization: boolean; onSaveOrganization: (name: string) => Promise<void>; onSaveProfile: (name: string) => Promise<void> }) {
   const [orgName, setOrgName] = useState(organization.name);
   const [profileName, setProfileName] = useState(displayName);
   useEffect(() => { setOrgName(organization.name); }, [organization.name]);
-  return <div className="grid gap-6 xl:grid-cols-[1fr_1fr]"><section className="border border-border bg-card"><div className="border-b border-border px-5 py-4"><h2 className="font-display text-sm font-bold">Organization</h2><p className="mt-1 text-xs text-muted-foreground">Workspace identity and membership details.</p></div><form className="space-y-4 p-5" onSubmit={(event) => { event.preventDefault(); void onSaveOrganization(orgName); }}><div className="space-y-2"><Label htmlFor="org-name">Organization name</Label><Input id="org-name" minLength={2} maxLength={120} required value={orgName} onChange={(event) => setOrgName(event.target.value)} /></div><div className="space-y-2"><Label>Workspace ID</Label><p className="rounded-sm border border-border bg-muted px-3 py-2 font-mono text-xs text-muted-foreground">{organization.slug}</p></div><div className="space-y-2"><Label>Your access</Label><p className="text-sm capitalize">{role}</p></div><Button type="submit" size="sm">Save organization</Button></form></section><section className="border border-border bg-card"><div className="border-b border-border px-5 py-4"><h2 className="font-display text-sm font-bold">Your profile</h2><p className="mt-1 text-xs text-muted-foreground">Details shown to your organization.</p></div><form className="space-y-4 p-5" onSubmit={(event) => { event.preventDefault(); void onSaveProfile(profileName); }}><div className="space-y-2"><Label htmlFor="profile-name">Display name</Label><Input id="profile-name" minLength={2} maxLength={80} required value={profileName} onChange={(event) => setProfileName(event.target.value)} /></div><div className="space-y-2"><Label>Email address</Label><p className="rounded-sm border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">Managed by your sign-in provider</p></div><Button type="submit" size="sm">Save profile</Button></form></section></div>;
+  return <div className="grid gap-6 xl:grid-cols-[1fr_1fr]"><section className="border border-border bg-card"><div className="border-b border-border px-5 py-4"><h2 className="font-display text-sm font-bold">Organization</h2><p className="mt-1 text-xs text-muted-foreground">Workspace identity and membership details.</p></div><form className="space-y-4 p-5" onSubmit={(event) => { event.preventDefault(); void onSaveOrganization(orgName); }}><div className="space-y-2"><Label htmlFor="org-name">Organization name</Label><Input id="org-name" minLength={2} maxLength={120} required value={orgName} onChange={(event) => setOrgName(event.target.value)} disabled={!canManageOrganization} /></div><div className="space-y-2"><Label>Workspace ID</Label><p className="rounded-sm border border-border bg-muted px-3 py-2 font-mono text-xs text-muted-foreground">{organization.slug}</p></div><div className="space-y-2"><Label>Your access</Label><p className="text-sm capitalize">{role}</p></div>{canManageOrganization && <Button type="submit" size="sm">Save organization</Button>}</form></section><section className="border border-border bg-card"><div className="border-b border-border px-5 py-4"><h2 className="font-display text-sm font-bold">Your profile</h2><p className="mt-1 text-xs text-muted-foreground">Details shown to your organization.</p></div><form className="space-y-4 p-5" onSubmit={(event) => { event.preventDefault(); void onSaveProfile(profileName); }}><div className="space-y-2"><Label htmlFor="profile-name">Display name</Label><Input id="profile-name" minLength={2} maxLength={80} required value={profileName} onChange={(event) => setProfileName(event.target.value)} /></div><div className="space-y-2"><Label>Email address</Label><p className="rounded-sm border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">Managed by your sign-in provider</p></div><Button type="submit" size="sm">Save profile</Button></form></section></div>;
 }
 
 function ActivityRow({ event }: { event: Tables<"audit_logs"> }) {

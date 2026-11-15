@@ -39,7 +39,7 @@ function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmationSent, setConfirmationSent] = useState(false);
-  const safeDestination = redirect?.startsWith("/") && !redirect.startsWith("//") && !redirect.includes("\\") ? redirect : "/";
+  const safeDestination = redirect?.startsWith("/") && !redirect.startsWith("//") && !redirect.includes("\\") ? redirect : "/dashboard";
 
   async function continueToDestination() {
     switch (safeDestination) {
@@ -50,7 +50,7 @@ function AuthPage() {
       case "/team": await navigate({ to: "/team" }); break;
       case "/activity": await navigate({ to: "/activity" }); break;
       case "/settings": await navigate({ to: "/settings" }); break;
-      default: await navigate({ to: "/" });
+      default: await navigate({ to: "/dashboard" });
     }
   }
 
